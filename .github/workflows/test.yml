@@ -17,12 +17,12 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Use Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: '22.x'
-          cache: 'npm'
+          node-version: "22.x"
+          cache: "npm"
       - run: npm install
       - name: Run tests with coverage
         run: npm run coverage
@@ -45,25 +45,25 @@ jobs:
       - name: Update README with coverage badge
         run: |
           # Determine the color based on coverage percentage
-          if [ $ -ge 90 ]; then
+          if [ ${{ steps.coverage.outputs.coverage }} -ge 90 ]; then
             COLOR="brightgreen"
-          elif [ $ -ge 80 ]; then
+          elif [ ${{ steps.coverage.outputs.coverage }} -ge 80 ]; then
             COLOR="green"
-          elif [ $ -ge 70 ]; then
+          elif [ ${{ steps.coverage.outputs.coverage }} -ge 70 ]; then
             COLOR="yellowgreen"
-          elif [ $ -ge 60 ]; then
+          elif [ ${{ steps.coverage.outputs.coverage }} -ge 60 ]; then
             COLOR="yellow"
-          elif [ $ -ge 50 ]; then
+          elif [ ${{ steps.coverage.outputs.coverage }} -ge 50 ]; then
             COLOR="orange"
           else
             COLOR="red"
           fi
 
           # Create the badge text
-          BADGE="[coverage-badge]: https://img.shields.io/badge/test%20coverage-$%25-$COLOR"
+          BADGE="[coverage-badge]: https://img.shields.io/badge/test%20coverage-${{ steps.coverage.outputs.coverage }}%25-$COLOR"
 
           # Debug output
-          echo "Coverage: $%"
+          echo "Coverage: ${{ steps.coverage.outputs.coverage }}%"
           echo "Color: $COLOR"
           echo "Badge: $BADGE"
 
@@ -79,13 +79,14 @@ jobs:
           fi
 
       - name: Commit and push the updated README
-        uses: EndBug/add-and-commit@v9
+        uses: EndBug/add-and-commit@a94899bca583c204427a224a7af87c02f9b325d5 # v9.1.4
         with:
           default_author: github_actions
-          message: 'docs: update coverage badge [skip ci]'
-          add: 'README.md'
+          message: "docs: update coverage badge [skip ci]"
+          add: "README.md"
           push: true
         env:
           # This token is automatically provided by GitHub Actions
           # It only has permissions within the workflow run
-          GITHUB_TOKEN: $
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+

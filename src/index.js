@@ -12,6 +12,20 @@ const { languages } = Prism;
  * @param {string} filePath - Path to the file
  * @returns {boolean} - True if the file has an HTML extension
  */
+const LANGUAGE_CLASS = /(?:^|\s)language-([^\s]+)/;
+const NEW_LINE_EXP = /\n(?!$)/g;
+
+/**
+ * Build the line-number rows for a piece of code, one empty span per line
+ * @param {string} code - The code that is highlighted
+ * @returns {string} The rows wrapper markup
+ */
+const lineNumberRows = (code) => {
+  const match = code.match(NEW_LINE_EXP);
+  const linesNum = match ? match.length + 1 : 1;
+  return `<span aria-hidden="true" class="line-numbers-rows">${'<span></span>'.repeat(linesNum)}</span>`;
+};
+
 const isHTMLFile = (filePath) => {
   const extension = extname(filePath).toLowerCase();
   return ['.html', '.htm'].includes(extension);
@@ -59,13 +73,6 @@ const metalsmithPrism = (options = {}) => {
   // Track loaded languages to avoid duplicate loading
   const loadedLanguages = new Set();
 
-  // Set up line numbers functionality
-  const NEW_LINE_EXP = /\n(?!$)/g;
-  let lineNumbersWrapper;
-  // Guard so the global Prism hook is registered at most once per plugin
-  // instance, even when the build runs repeatedly (e.g. watch mode).
-  let lineNumbersHookAdded = false;
-
   return (files, metalsmith, done) => {
     // Get debug instance from metalsmith
     const debug = metalsmith.debug('metalsmith-prism');
@@ -73,20 +80,24 @@ const metalsmithPrism = (options = {}) => {
     debug('Starting metalsmith-prism plugin');
     debug('Options:', opts);
 
-    // Always load PHP by default
-    debug('Loading PHP by default');
-    try {
-      loadLanguages(['php']);
-      loadedLanguages.add('php');
-    } catch (e) {
-      debug('Failed to load PHP:', e);
+    // Always load PHP by default, but only once per process. Loading a
+    // component again runs it again, and the PHP component registers global
+    // Prism hooks each time, which would pile up over repeated builds.
+    if (!languages.php) {
+      debug('Loading PHP by default');
+      try {
+        loadLanguages(['php']);
+      } catch (e) {
+        debug('Failed to load PHP:', e);
+      }
     }
+    loadedLanguages.add('php');
 
     // Preload languages if specified
     if (opts.preLoad && opts.preLoad.length) {
       debug('Preloading languages:', opts.preLoad);
       opts.preLoad.forEach((language) => {
-        if (!loadedLanguages.has(language)) {
+        if (!loadedLanguages.has(language) && !languages[language]) {
           try {
             loadLanguages([language]);
             loadedLanguages.add(language);
@@ -123,20 +134,6 @@ const metalsmithPrism = (options = {}) => {
       }
     };
 
-    // Only set up the hook if line numbers are requested, and only once per
-    // instance so repeated builds don't stack duplicate hooks on Prism.
-    if (opts.lineNumbers && !lineNumbersHookAdded) {
-      lineNumbersHookAdded = true;
-      debug('Setting up line numbers hook');
-      Prism.hooks.add('after-tokenize', (env) => {
-        const match = env.code.match(NEW_LINE_EXP);
-        const linesNum = match ? match.length + 1 : 1;
-        debug(`Counted ${linesNum} lines for line numbers`);
-        const lines = new Array(linesNum + 1).join('<span></span>');
-        lineNumbersWrapper = `<span aria-hidden="true" class="line-numbers-rows">${lines}</span>`;
-      });
-    }
-
     try {
       Object.keys(files).forEach((file) => {
         if (!isHTMLFile(file)) {
@@ -166,13 +163,16 @@ const metalsmithPrism = (options = {}) => {
           const $this = $(this);
 
           const className = $this.attr('class') || '';
-          const targets = className.split('language-');
+          // The language is the rest of the language-* class name only, so
+          // other classes on the element do not become part of it
+          const languageMatch = className.match(LANGUAGE_CLASS);
           let addLineNumbers = false;
 
-          if (targets.length > 1) {
+          if (languageMatch) {
             const $pre = $this.parent('pre');
 
-            if ($pre) {
+            // Inline code has no <pre> parent and gets no line numbers
+            if ($pre.length) {
               // Copy className to <pre> container
               $pre.addClass(className);
 
@@ -184,7 +184,7 @@ const metalsmithPrism = (options = {}) => {
             }
 
             highlighted = true;
-            let language = targets[1];
+            let language = languageMatch[1].toLowerCase();
             debug(`Detected language: ${language}`);
             requireLanguage(language, loadedLanguages);
 
@@ -198,7 +198,7 @@ const metalsmithPrism = (options = {}) => {
 
             debug(`Highlighting code with language: ${language}`);
             const highlightedCode = Prism.highlight(html, languages[language]);
-            $this.html(addLineNumbers ? highlightedCode + lineNumbersWrapper : highlightedCode);
+            $this.html(addLineNumbers ? highlightedCode + lineNumberRows(html) : highlightedCode);
           }
         });
 
@@ -214,7 +214,6 @@ const metalsmithPrism = (options = {}) => {
       done();
     } catch (error) {
       debug('Error in metalsmith-prism plugin:', error);
-      console.error('Error processing files:', error);
       done(error);
     }
   };

@@ -220,23 +220,17 @@ describe('metalsmith-prism additional tests', () => {
       // Create a logging spy
       let captured = false;
 
-      // Create metalsmith mock with debug function that captures calls
-      const metalsmithMock = {
-        debug: () => {
-          const debugFn = () => {
-            captured = true;
-          };
-          debugFn.error = () => {
-            captured = true;
-          };
-          debugFn.warn = () => {
-            captured = true;
-          };
-          debugFn.info = () => {
-            captured = true;
-          };
-          return debugFn;
-        }
+      // A real Metalsmith instance whose debug factory is wrapped, so the
+      // test sees that the plugin logs without replacing Metalsmith itself
+      const metalsmith = Metalsmith(__dirname);
+      const createDebug = metalsmith.debug.bind(metalsmith);
+      metalsmith.debug = (namespace) => {
+        const realDebug = createDebug(namespace);
+        const debugFn = (...args) => {
+          captured = true;
+          return realDebug(...args);
+        };
+        return Object.assign(debugFn, { warn: realDebug.warn, error: realDebug.error, info: realDebug.info });
       };
 
       // Create HTML file
@@ -249,7 +243,7 @@ describe('metalsmith-prism additional tests', () => {
       // Run the plugin directly
       const plugin = metalsmithPrism();
 
-      plugin(files, metalsmithMock, (err) => {
+      plugin(files, metalsmith, (err) => {
         if (err) {
           return done(err);
         }

@@ -12,8 +12,8 @@ on demand, optionally adds line numbers, and writes highlighted markup back into
 the file contents. Runs after the Markdown-to-HTML step.
 
 ESM-only Metalsmith plugin, published directly from `src/` (no build step),
-targeting Node.js 22+. CommonJS consumers can still `require()` it via
-Node 22's stable `require(esm)` support.
+targeting Node.js 22+. CommonJS consumers on Node 22.12 or newer can still
+load it; the plugin arrives as the `default` property.
 
 Runtime dependencies (keep them): `cheerio` (HTML parsing), `prismjs`
 (highlighting), `he` (HTML entity decoding).
@@ -71,9 +71,12 @@ The validator flags external packages when a native method exists.
 Use a real `Metalsmith` instance. Metalsmith is in `devDependencies` for
 exactly this reason. Mocking `metalsmith()`, `metalsmith.match`,
 `metalsmith.debug`, `metalsmith.env`, `metalsmith.path`, or plugin invocation
-has repeatedly hidden integration bugs that only surfaced in production. Some
-tests here deliberately mock Prism's internal `loadLanguages` to exercise
-error paths — that is fine; it is not Metalsmith being mocked.
+has repeatedly hidden integration bugs that only surfaced in production. Three
+tests in `test/additional.test.js` assign `global.loadLanguages`. That has no
+effect, because the plugin uses its own ESM import of Prism's loader, so those
+tests only show that the plugin does not fail; do not copy the pattern. The
+debug-log test wraps `debug` on a real instance, which is a narrow injection
+and not a mock.
 
 Mocking unrelated systems (network, non-Metalsmith fs concerns) is fine.
 
@@ -139,7 +142,8 @@ default to reading.
 ├── test/
 │   ├── index.test.js         # node:test against src/ directly
 │   ├── comprehensive.test.js
-│   ├── additional.test.js    # error paths (mocks prismjs loadLanguages)
+│   ├── additional.test.js    # error paths
+│   ├── review-dec-2026.test.js
 │   └── fixtures/             # Sample sites (markup, preload)
 ├── docs/
 │   └── THEORY.md             # Architecture + invariants

@@ -35,7 +35,10 @@ Key decisions:
 ## Language loading
 
 PHP is always loaded up front (it is a common case and its grammar has
-historically needed explicit registration). Languages named in `preLoad` are
+historically needed explicit registration), but only once per process:
+loading a Prism component again runs it again, and the PHP component adds
+global Prism hooks each time. The language name is the part of the
+`language-*` class up to the next whitespace, lower-cased. Languages named in `preLoad` are
 registered eagerly in array order — this matters because some grammars extend
 others and must register after their base. Any other language is loaded on
 first encounter. A load failure is logged (via `debug` and `console.warn`) and
@@ -44,11 +47,12 @@ unsupported language should not break an otherwise valid site.
 
 ## Line numbers
 
-When `lineNumbers` is enabled, a Prism `after-tokenize` hook counts lines and
-builds the `line-numbers-rows` span markup. The hook is registered **at most
-once per plugin instance** (guarded by a boolean), because Prism hooks are
-global: repeated builds in watch mode would otherwise stack duplicate hooks and
-emit duplicated row markup.
+When `lineNumbers` is enabled, the plugin counts the lines of each block
+itself and appends the `line-numbers-rows` span markup, one empty span per
+line. It registers no Prism hook. Prism hooks are global, so an earlier
+hook-based version had to guard against stacking duplicates across builds and
+shared state between plugin instances. Only code inside a `<pre>` gets line
+numbers; inline code does not.
 
 ## Invariants and failure modes
 
@@ -58,8 +62,9 @@ emit duplicated row markup.
 - **Only rewrites when something changed.** A file's contents are rewritten
   only if at least one block was highlighted, avoiding needless buffer churn.
 - **Errors propagate.** The per-file loop runs inside try/catch; any throw is
-  logged and routed to `done(error)` so the build fails loudly.
+  routed to `done(error)` so the build fails loudly.
 - **Options are copied, not mutated.** Defaults are merged into a fresh `opts`
   object per invocation; the caller's options object is never mutated.
-- **Idempotent hook registration.** The line-numbers hook guard keeps repeated
-  runs of the same instance from compounding global Prism state.
+- **No growth of global Prism state.** Repeated builds add no hooks: the
+  plugin registers none, and a grammar that is already available is not
+  loaded a second time.

@@ -21,7 +21,7 @@ While this plugin adds all the required Prism HTML markup, **prism.css** must be
 ## Requirements
 
 - Node `>= 22.0.0`
-- Metalsmith `>= v2.6.0`
+- Metalsmith 2.5 or newer (the plugin uses `metalsmith.debug`)
 
 ## Quick Start
 
@@ -33,7 +33,10 @@ While this plugin adds all the required Prism HTML markup, **prism.css** must be
 Example using all features:
 
 ```javascript
-metalsmith(import.meta.dirname).use(
+import Metalsmith from 'metalsmith';
+import prism from 'metalsmith-prism';
+
+Metalsmith(import.meta.dirname).use(
   prism({
     decode: true, // Decode HTML entities
     lineNumbers: true, // Show line numbers
@@ -60,7 +63,7 @@ Yarn:
 
 ### Add Prism styles to page header.
 
-If the `linenumbers` option is set to `true`, `prism-line-numbers.css` must be added to the page.
+If the `lineNumbers` option is set to `true`, `prism-line-numbers.css` must be added to the page.
 
 The css files can be downloaded from the [Prism website](https://prismjs.com/download.html#themes=prism&languages=markup+css+clike+javascript) or [use a CDN](https://prismjs.com/#basic-usage-cdn). Please refer to the [Prism documentation](https://prismjs.com/index.html) for details.
 
@@ -71,8 +74,14 @@ The css files can be downloaded from the [Prism website](https://prismjs.com/dow
 ### Add language definition to code block
 
 ```html
-<code class="language-css">p { color: red }</code>
+<pre><code class="language-css">p { color: red }</code></pre>
 ```
+
+The language is read from the `language-*` class of the `<code>` element; other classes on the
+element are left alone. When the `<code>` sits directly inside a `<pre>`, its classes are copied
+to the `<pre>`. Inline `<code class="language-*">` outside a `<pre>` is highlighted too, but never
+gets line numbers. A language Prism does not know is highlighted as `markup`, with a warning on the
+console.
 
 ### Add `metalsmith-prism` plugin to metalsmith
 
@@ -95,7 +104,7 @@ Metalsmith(import.meta.dirname).use(markdown()).use(prism()).build();
 
 ## Language support
 
-The plugin default language support includes: markup, css, clike, javascript and php.
+The plugin default language support includes: markup, css, clike, javascript and php. Every other language is loaded the first time a code block asks for it.
 
 Supports all programming languages that have a corresponding Prism.js component file. Component files are found in the [Prism.js `components` directory](https://github.com/PrismJS/prism/tree/master/components).
 
@@ -103,7 +112,7 @@ Supports all programming languages that have a corresponding Prism.js component 
 
 **decode (optional)**
 
-Always decode the html entities when processing language of type `markup`
+Decode the HTML entities of code blocks of type `markup` before highlighting, so that `&lt;div&gt;` is highlighted as a tag. Code blocks in every other language are always decoded.
 
 ```js
 Metalsmith(import.meta.dirname).use(
@@ -168,7 +177,7 @@ console<span class="token punctuation">.</span><span class="token function">log<
 Enable line numbers for longer code examples:
 
 ```javascript
-metalsmith(import.meta.dirname)
+Metalsmith(import.meta.dirname)
   .use(
     prism({
       lineNumbers: true
@@ -197,7 +206,7 @@ def fibonacci(n):
 **Build configuration:**
 
 ```javascript
-metalsmith(import.meta.dirname)
+Metalsmith(import.meta.dirname)
   .use(markdown())
   .use(
     prism({
@@ -212,7 +221,7 @@ metalsmith(import.meta.dirname)
 For better performance with known languages, preload them:
 
 ```javascript
-metalsmith(import.meta.dirname)
+Metalsmith(import.meta.dirname)
   .use(
     prism({
       preLoad: ['python', 'ruby', 'go', 'rust']
@@ -226,7 +235,7 @@ metalsmith(import.meta.dirname)
 For code with HTML entities, use the decode option:
 
 ```javascript
-metalsmith(import.meta.dirname)
+Metalsmith(import.meta.dirname)
   .use(
     prism({
       decode: true // Properly handle &lt;, &gt;, &amp; etc.

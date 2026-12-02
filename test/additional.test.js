@@ -1,8 +1,9 @@
-import { describe, it, beforeEach, afterEach } from 'node:test';
+import { describe, it } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { fileURLToPath } from 'node:url';
 import { dirname } from 'node:path';
 import Metalsmith from 'metalsmith';
+import Prism from 'prismjs';
 
 import metalsmithPrism from '../src/index.js';
 
@@ -10,76 +11,63 @@ import metalsmithPrism from '../src/index.js';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 describe('metalsmith-prism additional tests', () => {
-  describe('Error Handling', () => {
-    let originalLoadLanguages;
+  describe('Language loading', () => {
+    /**
+     * Run the plugin on one in-memory HTML file with a real Metalsmith instance
+     * @param {Object} options - Plugin options
+     * @param {string} html - File contents
+     * @returns {Promise<string>} The processed contents
+     */
+    const run = (options, html) =>
+      new Promise((resolve, reject) => {
+        const files = { 'test.html': { contents: Buffer.from(html) } };
+        metalsmithPrism(options)(files, Metalsmith(__dirname), (error) =>
+          error ? reject(error) : resolve(files['test.html'].contents.toString())
+        );
+      });
 
-    beforeEach(() => {
-      originalLoadLanguages = global.loadLanguages;
+    /**
+     * Number of global Prism hooks per hook name. A component that is loaded
+     * a second time registers its hooks a second time, so the counts show
+     * whether the real loader ran again.
+     * @returns {Object<string, number>}
+     */
+    const hookCounts = () =>
+      Object.fromEntries(Object.entries(Prism.hooks.all).map(([name, callbacks]) => [name, callbacks.length]));
+
+    it('should finish the build when a language does not exist', async (t) => {
+      const warn = t.mock.method(console, 'warn', () => {});
+
+      const result = await run(
+        { preLoad: ['nonexistent-language'] },
+        '<pre><code class="language-nonexistent-language">plain text</code></pre><pre><code class="language-json">{"a": 1}</code></pre>'
+      );
+
+      // Prism reports the unknown language and registers nothing for it
+      assert.ok(
+        warn.mock.calls.some((call) => String(call.arguments[0]).includes('nonexistent-language')),
+        'the unknown language should be reported'
+      );
+      assert.equal(Prism.languages['nonexistent-language'], undefined);
+
+      // The unknown block keeps its text; the known block is still highlighted
+      assert.ok(result.includes('<code class="language-nonexistent-language">plain text</code>'));
+      assert.ok(result.includes('<span class="token property">"a"</span>'));
     });
 
-    afterEach(() => {
-      global.loadLanguages = originalLoadLanguages;
-    });
+    it('should not reload already loaded languages', async () => {
+      // handlebars registers global Prism hooks when its component runs
+      const options = { preLoad: ['handlebars', 'handlebars'] };
+      const html = '<pre><code class="language-handlebars">{{title}}</code></pre>';
 
-    it('should handle failures when loading languages gracefully', (_t, done) => {
-      // Mock loadLanguages to throw an error
-      global.loadLanguages = () => {
-        throw new Error('Test error');
-      };
+      const first = await run(options, html);
+      assert.ok(Prism.languages.handlebars, 'handlebars should be registered after the first build');
+      assert.ok(first.includes('<span class="token variable">title</span>'), 'handlebars code should be highlighted');
+      const afterFirst = hookCounts();
 
-      // Create file data
-      const files = {
-        'test.html': {
-          contents: Buffer.from('<pre><code class="language-markup">Test</code></pre>')
-        }
-      };
-
-      // Run the plugin directly
-      const plugin = metalsmithPrism({
-        preLoad: ['nonexistent-language']
-      });
-
-      const metalsmith = Metalsmith(__dirname);
-      plugin(files, metalsmith, (err) => {
-        if (err) {
-          return done(err);
-        }
-        // No error should be thrown
-        done();
-      });
-    });
-
-    it('should not reload already loaded languages', (_t, done) => {
-      // Create a spy to count loadLanguages calls
-      let loadCount = 0;
-      const loadSpy = (langs) => {
-        loadCount++;
-        return originalLoadLanguages(langs);
-      };
-
-      global.loadLanguages = loadSpy;
-
-      // Create file data
-      const files = {
-        'test.html': {
-          contents: Buffer.from('<pre><code class="language-markup">Test</code></pre>')
-        }
-      };
-
-      // Run the plugin directly
-      const plugin = metalsmithPrism({
-        preLoad: ['markup', 'markup', 'javascript', 'javascript']
-      });
-
-      const metalsmith = Metalsmith(__dirname);
-      plugin(files, metalsmith, (err) => {
-        if (err) {
-          return done(err);
-        }
-        // Expect fewer loads than requested languages (due to deduplication)
-        assert.ok(loadCount <= 2, `Expected loadCount (${loadCount}) to be at most 2`);
-        done();
-      });
+      // A new plugin instance, as in a second build of the same process
+      await run(options, html);
+      assert.deepEqual(hookCounts(), afterFirst, 'a second build should not run the component again');
     });
   });
 

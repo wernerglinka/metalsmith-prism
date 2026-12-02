@@ -71,11 +71,12 @@ The validator flags external packages when a native method exists.
 Use a real `Metalsmith` instance. Metalsmith is in `devDependencies` for
 exactly this reason. Mocking `metalsmith()`, `metalsmith.match`,
 `metalsmith.debug`, `metalsmith.env`, `metalsmith.path`, or plugin invocation
-has repeatedly hidden integration bugs that only surfaced in production. Three
-tests in `test/additional.test.js` assign `global.loadLanguages`. That has no
-effect, because the plugin uses its own ESM import of Prism's loader, so those
-tests only show that the plugin does not fail; do not copy the pattern. The
-debug-log test wraps `debug` on a real instance, which is a narrow injection
+has repeatedly hidden integration bugs that only surfaced in production. The
+language-loading tests in `test/additional.test.js` go through the real Prism
+loader and observe its effects (the language registry, the global hook counts,
+the warning for an unknown language). Do not assign `global.loadLanguages`:
+the plugin uses its own ESM import of the loader, so a global has no effect.
+The debug-log test wraps `debug` on a real instance, which is a narrow injection
 and not a mock.
 
 Mocking unrelated systems (network, non-Metalsmith fs concerns) is fine.
